@@ -103,6 +103,9 @@ class App(tk.Tk):
         self.fert1b_panel = ValuePanel(self.fert_group.book, self, "fertilize_kaede_2",
                                        "受精值·海夕里②", FERTILIZE_MAX_KAEDE,
                                        "，上限 150")
+        self.fert1c_panel = ValuePanel(self.fert_group.book, self, "fertilize_kaede_3",
+                                       "受精值·海夕里③", FERTILIZE_MAX_KAEDE,
+                                       "，上限 150（按间距推算，未核对）")
         self.fert2_panel = ValuePanel(self.fert_group.book, self, "fertilize_sayoko_1",
                                       "受精值·砂夜子①", FERTILIZE_MAX_SAYOKO,
                                       "，上限 250")
@@ -120,6 +123,7 @@ class App(tk.Tk):
                                       "，上限 999")
         for panel, title in ((self.fert_panel, "海夕里①"),
                              (self.fert1b_panel, "海夕里②"),
+                             (self.fert1c_panel, "海夕里③"),
                              (self.fert2_panel, "砂夜子①"),
                              (self.fert3_panel, "砂夜子②"),
                              (self.fert4_panel, "砂夜子③"),
@@ -154,7 +158,8 @@ class App(tk.Tk):
         ShieldPanel.tick() 自己会刷新显示。
         """
         return (self.money_panel, self.energy_panel, self.date_panel,
-                self.fert_panel, self.fert1b_panel, self.fert2_panel,
+                self.fert_panel, self.fert1b_panel, self.fert1c_panel,
+                self.fert2_panel,
                 self.fert3_panel, self.fert4_panel,
                 self.fert5_panel, self.fert6_panel)
 

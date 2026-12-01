@@ -21,6 +21,9 @@ from cint import ENERGY_MAX, MONEY_MAX, date_to_days, days_to_date
 from rsave import SaveError, SaveFile
 
 MAX_TIMEZONE = 7
+MAX_GAMEMODE = 1          # m_nGameMode：0=本気、1=純愛（只在 01 日目／朝 的选项里设置一次）
+MAX_SEED_TURN = 10        # m_nSeedTurn：盾破后的恢复计时
+MAX_ADD_SEED = 100        # m_nAddSeed：每回合恢复增量（事件里常见 5/10/30）
 
 # 女主可编辑字段：(键, 显示名, 下限, 上限)
 HERO_FIELDS = (
@@ -28,6 +31,8 @@ HERO_FIELDS = (
     ("seed", "愛盾", 0, 1),
     ("semen", "受精", 0, 999),
     ("relation", "关系", 0, 7),
+    ("seed_turn", "盾破恢复", 0, MAX_SEED_TURN),
+    ("add_seed", "每回合增量", 0, MAX_ADD_SEED),
 )
 
 
@@ -156,6 +161,15 @@ class SavePanel(ttk.Frame):
                         hint=days_to_date(days))
         self._add_basic(box, "时段(0~7)", "timezone",
                         str(doc.cint_value(basic_refs["timezone"])))
+        self._add_basic(box, "游戏模式(0/1)", "gamemode",
+                        str(doc.cint_value(basic_refs["gamemode"])),
+                        hint="0=本気 1=純愛")
+        # m_szPlace 是字符串对象（tag=2），不是 C_INT，只能只读展示
+        place = self._place_text(doc, basic_refs["place"])
+        if place:
+            ttk.Label(box, text=f"当前场所：{place}", style="Hint.TLabel").grid(
+                row=len(self.basic_vars), column=0, columnspan=3,
+                sticky="w", pady=2)
 
         heroes = doc.heroines()
         grid = ttk.LabelFrame(self.form, text=" 女主角 ", padding=8)
@@ -202,6 +216,7 @@ class SavePanel(ttk.Frame):
             energy = self._read_int("energy", 0, ENERGY_MAX)
             date = self._read_int("date", 1, 3660)
             tz = self._read_int("timezone", 0, MAX_TIMEZONE)
+            gamemode = self._read_int("gamemode", 0, MAX_GAMEMODE)
         except ValueError as exc:
             messagebox.showwarning("输入不对", str(exc))
             return
@@ -211,6 +226,7 @@ class SavePanel(ttk.Frame):
             self._basic_refs["energy"]: energy,
             self._basic_refs["date"]: date,
             self._basic_refs["timezone"]: tz,
+            self._basic_refs["gamemode"]: gamemode,
         }
         heroes = doc.heroines()
         try:
@@ -254,6 +270,14 @@ class SavePanel(ttk.Frame):
         messagebox.showinfo("已保存",
                             "写好了。回游戏里重新读一次这个档即可生效。\n\n"
                             f"原档备份：\n{backup}")
+
+    def _place_text(self, doc: SaveFile, ref: int) -> str:
+        """m_szPlace 是字符串对象（tag=2），读出来只读展示；不是字符串就返回空。"""
+        try:
+            obj = doc.obj(ref)
+        except SaveError:
+            return ""
+        return (obj.text or "").strip() if obj.tag == 2 else ""
 
     def _read_int(self, key: str, lo: int, hi: int) -> int:
         text = self.basic_vars[key].get().strip()

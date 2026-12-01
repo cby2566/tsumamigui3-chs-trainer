@@ -45,6 +45,9 @@ DEFAULT_VAR_IDS = {
     "date": 7515,           # 0x1D5B  C_GAME_PARAMETER.m_nDate（存的是经过天数）
     "fertilize_kaede_1": 8264,    # 0x2048  海夕里 ①（主人公）
     "fertilize_kaede_2": 8294,    # 0x2066  海夕里 ②
+    "fertilize_kaede_3": 8324,    # 0x2084  海夕里 ③。按组内间距 30 推算出来的槽位，
+                                  # 槽存在但值恒 0，还没做过写读验证；等游戏里出现非零值后
+                                  # 按 RE_NOTES 4.1 复核（本轮先接上，未核对）
     "fertilize_sayoko_1": 8823,   # 0x2277  砂夜子 ①，实测 60
     "fertilize_sayoko_2": 8856,   # 0x2298  砂夜子 ②，实测 0
     "fertilize_sayoko_3": 8889,   # 0x22B9  砂夜子 ③
