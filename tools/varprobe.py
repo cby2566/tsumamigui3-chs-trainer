@@ -12,10 +12,12 @@
     python tools/varprobe.py --watch 0.25          # 自定义轮询间隔（秒）
 
 进程名缺省取 config.json 的 exe_name，也可以作为位置参数传进来。
+游戏中途重启（pid 变了）会自动重新查找并附加；同时开着多个游戏时会等只剩一个。
 
 注意：全量枚举（`--all`，以及不带 `--ids` 的 `--watch`）走**严格解码**，
 校验码呈 `0xFF00|值` 那几种形态的数值可能被漏掉或读成 0xFFxx
 （见 docs/RE_NOTES.md 3.10）。要盯某个具体编号时用 `--ids`（走宽松解码）。
+`--watch` 全量模式还会按「变量号 ≤ 60000 且 |值| ≤ 1000 万」过滤伪槽。
 """
 
 from __future__ import annotations
@@ -58,6 +60,18 @@ def _snapshot(proc, ids: set[int] | None):
     return scan_slots(proc, set(ids) if ids else None)
 
 
+# 全量枚举会把别的结构误判成变量槽（实测一次能捞出上万个，绝大多数是假的）。
+# 真变量号都在几万以内，值也是正常游戏数值，按这两条过滤后噪声几乎为零。
+MAX_PLAUSIBLE_ID = 60_000
+MAX_PLAUSIBLE_VALUE = 10_000_000
+
+
+def _plausible(slot) -> bool:
+    v = slot.value
+    return (slot.var_id <= MAX_PLAUSIBLE_ID
+            and v is not None and -MAX_PLAUSIBLE_VALUE <= v <= MAX_PLAUSIBLE_VALUE)
+
+
 def _print_snapshot(slots, title: str) -> None:
     print(title)
     if not slots:
@@ -69,8 +83,9 @@ def _print_snapshot(slots, title: str) -> None:
         print(f"  {vid:>6}  {_fmt(slots[vid])}{tag}")
 
 
-def _watch(proc, ids: set[int] | None, interval: float) -> int:
-    full = ids is None
+def _watch(name: str, ids: set[int] | None, interval: float) -> int:
+    """循环采样。游戏中途重启（pid 变了）会自动重新查找并附加。"""
+    proc: Process | None = None
     prev: dict = {}
     changed: dict[int, list[tuple[int, int]]] = {}
     print(f"开始监控，每 {interval:g} 秒采样一次；Ctrl+C 停止并汇总")
@@ -78,12 +93,45 @@ def _watch(proc, ids: set[int] | None, interval: float) -> int:
     try:
         while True:
             stamp = time.strftime("%H:%M:%S")
+            # 进程没了 / 重启了：重新找。多开时等只剩一个，避免绑错。
+            if proc is None or not proc.alive():
+                if proc is not None:
+                    print(f"[{stamp}] 进程 {proc.pid} 已退出，重新附加…")
+                    proc.close()
+                    proc = None
+                    prev = {}
+                try:
+                    pids = find_process(name)
+                except WinMemError as exc:
+                    print(f"[{stamp}] 查找进程失败：{exc}")
+                    time.sleep(interval)
+                    continue
+                if not pids:
+                    print(f"[{stamp}] 没找到 {name}，等它启动…")
+                    time.sleep(interval)
+                    continue
+                if len(pids) > 1:
+                    print(f"[{stamp}] 有多个 {name} 进程 {pids}，等只剩一个…")
+                    time.sleep(interval)
+                    continue
+                try:
+                    proc = Process(pids[0])
+                except WinMemError as exc:
+                    print(f"[{stamp}] 附加失败：{exc}")
+                    time.sleep(interval)
+                    continue
+                print(f"[{stamp}] 已附加 {name} pid={pids[0]}")
+                continue
+
             try:
-                slots = _snapshot(proc, ids)
+                raw = _snapshot(proc, ids)
             except WinMemError as exc:
                 print(f"[{stamp}] 扫描失败：{exc}")
                 time.sleep(interval)
                 continue
+            # 全量枚举要过滤掉伪槽，否则日志会被噪声淹掉
+            slots = raw if ids is not None else {
+                vid: s for vid, s in raw.items() if _plausible(s)}
             for vid, s in slots.items():
                 old = prev.get(vid)
                 if old is None:
@@ -147,6 +195,10 @@ def main() -> int:
         except SystemExit as exc:
             print(exc)
             return 1
+
+    if watch:
+        return _watch(name, ids, interval)
+
     pids = find_process(name)
     if not pids:
         print(f"没找到 {name}，先把游戏开起来")
@@ -160,8 +212,6 @@ def main() -> int:
 
     with proc:
         print(f"附加 {name} pid={pids[0]}")
-        if watch:
-            return _watch(proc, ids, interval)
         if all_slots:
             title = "全量枚举变量槽（严格解码）"
             slots = _snapshot(proc, None)
